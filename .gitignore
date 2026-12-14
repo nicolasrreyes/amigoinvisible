@@ -1,0 +1,36 @@
+# Dependencias
+node_modules/
+.pnpm-store/
+
+# Build
+dist/
+.astro/
+build/
+
+# Entorno / secretos
+.env
+.env.*
+!.env.example
+
+# Datos persistentes
+data/
+!data/.gitkeep
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Cobertura
+coverage/
+
+# Documentación interna (no se publica en el repo)
+*.md

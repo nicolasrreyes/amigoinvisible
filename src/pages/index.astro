@@ -1,0 +1,194 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout>
+  <section class="card">
+    <h1>Amigo invisible de Navidad</h1>
+    <p class="lead">
+      Creá tu grupo, compartí el link y dejen que el sorteo haga la magia. Nadie ve los
+      datos del otro. Grupos de 3 a 10 personas.
+    </p>
+
+    <div id="form-error" class="alert alert-error" role="alert" hidden></div>
+
+    <form id="create-form" novalidate>
+      <h2>Tu grupo</h2>
+
+      <div class="field">
+        <label for="groupName">Nombre del grupo</label>
+        <input
+          id="groupName"
+          name="groupName"
+          type="text"
+          maxlength="50"
+          placeholder="Familia, Trabajo, Amigos…"
+          autocomplete="off"
+          required
+        />
+      </div>
+
+      <div class="field">
+        <label for="size">¿Cuántos participan?</label>
+        <select id="size" name="size" required>
+          <option value="3">3 personas</option>
+          <option value="4" selected>4 personas</option>
+          <option value="5">5 personas</option>
+          <option value="6">6 personas</option>
+          <option value="7">7 personas</option>
+          <option value="8">8 personas</option>
+          <option value="9">9 personas</option>
+          <option value="10">10 personas</option>
+        </select>
+        <span class="hint">Vos ya contás como la persona número 1.</span>
+      </div>
+
+      <div class="divider"></div>
+
+      <h2>Tus datos</h2>
+
+      <div class="field">
+        <label for="name">Tu nombre</label>
+        <input
+          id="name"
+          name="name"
+          type="text"
+          maxlength="40"
+          autocomplete="given-name"
+          required
+        />
+      </div>
+
+      <div class="field">
+        <label for="whatsapp">Tu WhatsApp</label>
+        <input
+          id="whatsapp"
+          name="whatsapp"
+          type="tel"
+          inputmode="tel"
+          placeholder="2271 123456"
+          autocomplete="tel"
+          required
+        />
+        <span class="hint">Lo usás para ingresar. No lo ve nadie más.</span>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="pin">Clave de 4 dígitos</label>
+          <input
+            id="pin"
+            name="pin"
+            type="password"
+            inputmode="numeric"
+            maxlength="4"
+            pattern="\d{4}"
+            autocomplete="new-password"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="pinConfirm">Repetí la clave</label>
+          <input
+            id="pinConfirm"
+            name="pinConfirm"
+            type="password"
+            inputmode="numeric"
+            maxlength="4"
+            pattern="\d{4}"
+            autocomplete="new-password"
+            required
+          />
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <h2>Tus regalos</h2>
+      <p class="muted small">Contá entre 1 y 3 ideas. Cuando te toque alguien, las ve.</p>
+
+      <div class="field">
+        <label for="gift1">Regalo 1</label>
+        <input id="gift1" name="gift1" type="text" maxlength="80" placeholder="Un libro, una taza…" required />
+      </div>
+      <div class="field">
+        <label for="gift2">Regalo 2 <span class="muted small">(opcional)</span></label>
+        <input id="gift2" name="gift2" type="text" maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="gift3">Regalo 3 <span class="muted small">(opcional)</span></label>
+        <input id="gift3" name="gift3" type="text" maxlength="80" />
+      </div>
+
+      <div class="hp" aria-hidden="true">
+        <label for="website">No completar</label>
+        <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <button class="btn" type="submit" id="submit-btn">Crear grupo y compartir 🎄</button>
+    </form>
+  </section>
+</Layout>
+
+<script>
+  const form = document.getElementById("create-form") as HTMLFormElement | null;
+  const errorBox = document.getElementById("form-error") as HTMLElement | null;
+  const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement | null;
+
+  function showError(message: string): void {
+    if (!errorBox) return;
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+    errorBox.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (errorBox) errorBox.hidden = true;
+
+    const formData = new FormData(form);
+    const gifts = ["gift1", "gift2", "gift3"].map((key) =>
+      String(formData.get(key) ?? "").trim(),
+    );
+
+    const payload = {
+      groupName: String(formData.get("groupName") ?? "").trim(),
+      size: Number(formData.get("size")),
+      name: String(formData.get("name") ?? "").trim(),
+      whatsapp: String(formData.get("whatsapp") ?? "").trim(),
+      pin: String(formData.get("pin") ?? "").trim(),
+      pinConfirm: String(formData.get("pinConfirm") ?? "").trim(),
+      gifts: gifts.filter((gift) => gift.length > 0),
+      website: String(formData.get("website") ?? ""),
+    };
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Creando grupo…";
+    }
+
+    try {
+      const response = await fetch("/api/groups", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        showError(data.error ?? "No pudimos crear el grupo. Probá de nuevo.");
+        return;
+      }
+
+      const data = (await response.json()) as { group: { id: string } };
+      window.location.href = `/g/${data.group.id}`;
+    } catch {
+      showError("Hubo un problema de conexión. Probá de nuevo.");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Crear grupo y compartir 🎄";
+      }
+    }
+  });
+</script>

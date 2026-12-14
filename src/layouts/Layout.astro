@@ -1,0 +1,67 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = "Amigo Invisible — Sorteo de Navidad",
+  description = "Organizá tu amigo invisible de Navidad en minutos. Sin cuentas, sin vueltas.",
+} = Astro.props;
+
+const flakes = Array.from({ length: 38 }, (_, i) => {
+  const left = Math.round(Math.random() * 100);
+  const size = 8 + Math.round(Math.random() * 18);
+  const duration = 9 + Math.random() * 11;
+  const delay = Math.random() * 12;
+  const drift = Math.round(Math.random() * 60 - 30);
+  const opacity = 0.35 + Math.random() * 0.55;
+  return {
+    i,
+    style: `left:${left}%;font-size:${size}px;--dur:${duration.toFixed(1)}s;--delay:-${delay.toFixed(1)}s;--drift:${drift}px;opacity:${opacity.toFixed(2)};`,
+  };
+});
+
+const lights = Array.from({ length: 26 }, (_, i) => i);
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0b1b14" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <div class="snow" aria-hidden="true">
+      {flakes.map((flake) => <span class="snowflake" style={flake.style}>❄</span>)}
+    </div>
+
+    <div class="garland" aria-hidden="true">
+      {lights.map((i) => <span class="light" style={`--i:${i}`}></span>)}
+    </div>
+
+    <header class="site-header">
+      <a class="brand" href="/">
+        <span class="brand-gift" aria-hidden="true">🎁</span>
+        <span>Amigo Invisible</span>
+      </a>
+    </header>
+
+    <main class="container">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <p>Hecho con cariño para estas fiestas · Sin cuentas, sin vueltas.</p>
+    </footer>
+  </body>
+</html>

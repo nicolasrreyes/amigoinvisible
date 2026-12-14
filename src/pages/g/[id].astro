@@ -1,0 +1,458 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { getParticipantResult, toPublicGroup } from "../../lib/groups";
+import { getPublicBaseUrl } from "../../lib/env";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "../../lib/session";
+import { readGroup } from "../../lib/store";
+
+const id = Astro.params.id ?? "";
+const group = id ? await readGroup(id) : null;
+
+if (!group) {
+  Astro.response.status = 404;
+}
+
+const token = Astro.cookies.get(SESSION_COOKIE_NAME)?.value;
+const session = token ? verifySessionToken(token) : null;
+const currentParticipant =
+  group && session && session.groupId === id
+    ? (group.participants.find((p) => p.id === session.participantId) ?? null)
+    : null;
+
+const pub = group ? toPublicGroup(group) : null;
+const base = getPublicBaseUrl();
+const link = `${base}/g/${id}`;
+const shareJoinText = `¡Sumate al amigo invisible "${group?.name ?? ""}"! Entrá a este link para anotarte: ${link}`;
+const shareDrawText = `¡Ya se hizo el sorteo! Entrá acá para ver a quién le toca regalar: ${link}`;
+const shareJoinHref = `https://wa.me/?text=${encodeURIComponent(shareJoinText)}`;
+const shareDrawHref = `https://wa.me/?text=${encodeURIComponent(shareDrawText)}`;
+
+const isOpen = group?.status === "open";
+const isDrawn = group?.status === "drawn";
+const isRegistered = Boolean(currentParticipant);
+
+let receiver: { name: string; gifts: string[] } | null = null;
+if (group && isDrawn && currentParticipant) {
+  const result = await getParticipantResult(id, currentParticipant.id);
+  if (result.status === "ok") receiver = result.receiver;
+}
+
+const percent = pub ? Math.round((pub.registeredCount / pub.size) * 100) : 0;
+---
+
+<Layout title={group ? `${group.name} — Amigo Invisible` : "Grupo no encontrado — Amigo Invisible"}>
+  {
+    !group || !pub ? (
+      <section class="card">
+        <h1>No encontramos este grupo</h1>
+        <p class="lead">Puede que el link esté mal o que el grupo ya no exista.</p>
+        <a class="btn btn-ghost" href="/">Crear un grupo nuevo</a>
+      </section>
+    ) : (
+      <>
+        <section class="card">
+          <span class="badge">{isOpen ? "Registro abierto" : "Sorteo realizado"}</span>
+          <h1>{pub.name}</h1>
+
+          {isOpen ? (
+            <div class="progress">
+              <p class="count">
+                {pub.registeredCount} de {pub.size} inscriptos
+              </p>
+              <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax={pub.size} aria-valuenow={pub.registeredCount}>
+                <div class="progress-fill" style={`width:${percent}%`}></div>
+              </div>
+            </div>
+          ) : (
+            <p class="lead">El sorteo ya se hizo. Cada uno entra con su WhatsApp y su clave para ver a quién le toca.</p>
+          )}
+
+          <ul class="chips" aria-label="Participantes anotados">
+            {pub.participants.map((participant) => (
+              <li class="chip">{participant.name}</li>
+            ))}
+          </ul>
+        </section>
+
+        {isOpen && (
+          <section class="card">
+            <h2>Compartí el link</h2>
+            <p class="muted small">Pasáselo a los demás. Cuando se anote el último, el sorteo se hace solo.</p>
+            <div class="share-link">
+              <input id="share-url" type="text" readonly value={link} />
+              <button class="btn btn-ghost" type="button" data-copy="share-url">Copiar link</button>
+            </div>
+            <div class="actions">
+              <a class="btn btn-wa" href={shareJoinHref} target="_blank" rel="noopener noreferrer">
+                Enviar por WhatsApp
+              </a>
+            </div>
+          </section>
+        )}
+
+        {isOpen && isRegistered && (
+          <section class="card">
+            <h2>¡Ya estás anotado! 🎄</h2>
+            <p class="lead">
+              Esperá a que se complete el grupo. Cuando estén los {pub.size}, el sorteo se hace
+              automáticamente y vas a ver a quién te toca.
+            </p>
+            <p class="muted small">
+              Podés cerrar esta página: en este dispositivo te vas a acordar solito.
+            </p>
+          </section>
+        )}
+
+        {isOpen && !isRegistered && (
+          <section class="card">
+            <h2>Anotate</h2>
+            <p class="muted small">Necesitás una clave de 4 dígitos y entre 1 y 3 ideas de regalo.</p>
+
+            <div id="join-error" class="alert alert-error" role="alert" hidden></div>
+
+            <form id="join-form" data-group-id={id} novalidate>
+              <div class="field">
+                <label for="join-name">Tu nombre</label>
+                <input id="join-name" name="name" type="text" maxlength="40" autocomplete="given-name" required />
+              </div>
+
+              <div class="field">
+                <label for="join-whatsapp">Tu WhatsApp</label>
+                <input
+                  id="join-whatsapp"
+                  name="whatsapp"
+                  type="tel"
+                  inputmode="tel"
+                  placeholder="2271 123456"
+                  autocomplete="tel"
+                  required
+                />
+                <span class="hint">No lo ve nadie más. Lo usás para volver a entrar.</span>
+              </div>
+
+              <div class="row">
+                <div class="field">
+                  <label for="join-pin">Clave de 4 dígitos</label>
+                  <input
+                    id="join-pin"
+                    name="pin"
+                    type="password"
+                    inputmode="numeric"
+                    maxlength="4"
+                    pattern="\d{4}"
+                    autocomplete="new-password"
+                    required
+                  />
+                </div>
+                <div class="field">
+                  <label for="join-pinConfirm">Repetí la clave</label>
+                  <input
+                    id="join-pinConfirm"
+                    name="pinConfirm"
+                    type="password"
+                    inputmode="numeric"
+                    maxlength="4"
+                    pattern="\d{4}"
+                    autocomplete="new-password"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="join-gift1">Regalo 1</label>
+                <input id="join-gift1" name="gift1" type="text" maxlength="80" placeholder="Un libro, una taza…" required />
+              </div>
+              <div class="field">
+                <label for="join-gift2">Regalo 2 <span class="muted small">(opcional)</span></label>
+                <input id="join-gift2" name="gift2" type="text" maxlength="80" />
+              </div>
+              <div class="field">
+                <label for="join-gift3">Regalo 3 <span class="muted small">(opcional)</span></label>
+                <input id="join-gift3" name="gift3" type="text" maxlength="80" />
+              </div>
+
+              <div class="hp" aria-hidden="true">
+                <label for="join-website">No completar</label>
+                <input id="join-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+              </div>
+
+              <button class="btn" type="submit" id="join-submit">Anotarme 🎁</button>
+            </form>
+          </section>
+        )}
+
+        {isOpen && !isRegistered && (
+          <section class="card">
+            <h2>¿Ya te habías anotado?</h2>
+            <p class="muted small">
+              Si te anotaste desde otro dispositivo, ingresá con tu WhatsApp y tu clave.
+              Todavía no se sorteó: cuando se complete el grupo vas a ver tu resultado.
+            </p>
+
+            <div id="login-error" class="alert alert-error" role="alert" hidden></div>
+
+            <form id="login-form" data-group-id={id} novalidate>
+              <div class="field">
+                <label for="login-whatsapp">Tu WhatsApp</label>
+                <input
+                  id="login-whatsapp"
+                  name="whatsapp"
+                  type="tel"
+                  inputmode="tel"
+                  placeholder="2271 123456"
+                  autocomplete="tel"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="login-pin">Tu clave de 4 dígitos</label>
+                <input
+                  id="login-pin"
+                  name="pin"
+                  type="password"
+                  inputmode="numeric"
+                  maxlength="4"
+                  pattern="\d{4}"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+              <button class="btn btn-ghost" type="submit" id="login-submit">Ingresar</button>
+            </form>
+          </section>
+        )}
+
+        {isDrawn && receiver && (
+          <section class="card reveal" data-confetti="1">
+            <span class="badge">Tu resultado</span>
+            <h2>Te toca regalarle a…</h2>
+            <p class="receiver-name">{receiver.name}</p>
+
+            <div class="divider"></div>
+            <h2>Su lista de deseos</h2>
+            {receiver.gifts.length > 0 ? (
+              <ul class="wishlist">
+                {receiver.gifts.map((gift) => (
+                  <li>{gift}</li>
+                ))}
+              </ul>
+            ) : (
+              <p class="muted">No cargó regalos.</p>
+            )}
+
+            <p class="muted small" style="margin-top:18px">
+              Guardá este dato. Podés volver a entrar cuando quieras con tu WhatsApp y tu clave.
+            </p>
+          </section>
+        )}
+
+        {isDrawn && !receiver && (
+          <section class="card">
+            <h2>Ver mi resultado</h2>
+            <p class="lead">Si ya estabas anotado, entrá con tu WhatsApp y tu clave.</p>
+
+            <div class="actions" style="margin-bottom:18px">
+              <a class="btn btn-wa" href={shareDrawHref} target="_blank" rel="noopener noreferrer">
+                Avisar al grupo por WhatsApp
+              </a>
+            </div>
+
+            <div id="login-error" class="alert alert-error" role="alert" hidden></div>
+
+            <form id="login-form" data-group-id={id} novalidate>
+              <div class="field">
+                <label for="login-whatsapp">Tu WhatsApp</label>
+                <input
+                  id="login-whatsapp"
+                  name="whatsapp"
+                  type="tel"
+                  inputmode="tel"
+                  placeholder="2271 123456"
+                  autocomplete="tel"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="login-pin">Tu clave de 4 dígitos</label>
+                <input
+                  id="login-pin"
+                  name="pin"
+                  type="password"
+                  inputmode="numeric"
+                  maxlength="4"
+                  pattern="\d{4}"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+
+              <button class="btn" type="submit" id="login-submit">Ver mi resultado</button>
+            </form>
+          </section>
+        )}
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  function showError(id: string, message: string): void {
+    const box = document.getElementById(id);
+    if (!box) return;
+    box.textContent = message;
+    box.hidden = false;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function hideError(id: string): void {
+    const box = document.getElementById(id);
+    if (box) box.hidden = true;
+  }
+
+  function collectGifts(formData: FormData): string[] {
+    return ["gift1", "gift2", "gift3"]
+      .map((key) => String(formData.get(key) ?? "").trim())
+      .filter((gift) => gift.length > 0);
+  }
+
+  const joinForm = document.getElementById("join-form") as HTMLFormElement | null;
+  joinForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideError("join-error");
+    const groupId = joinForm.dataset.groupId ?? "";
+    const formData = new FormData(joinForm);
+    const payload = {
+      name: String(formData.get("name") ?? "").trim(),
+      whatsapp: String(formData.get("whatsapp") ?? "").trim(),
+      pin: String(formData.get("pin") ?? "").trim(),
+      pinConfirm: String(formData.get("pinConfirm") ?? "").trim(),
+      gifts: collectGifts(formData),
+      website: String(formData.get("website") ?? ""),
+    };
+    const button = document.getElementById("join-submit") as HTMLButtonElement | null;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Anotándote…";
+    }
+    try {
+      const response = await fetch(`/api/groups/${groupId}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        showError("join-error", data.error ?? "No pudimos anotarte. Probá de nuevo.");
+        return;
+      }
+      window.location.reload();
+    } catch {
+      showError("join-error", "Hubo un problema de conexión. Probá de nuevo.");
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Anotarme 🎁";
+      }
+    }
+  });
+
+  const loginForm = document.getElementById("login-form") as HTMLFormElement | null;
+  loginForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideError("login-error");
+    const groupId = loginForm.dataset.groupId ?? "";
+    const formData = new FormData(loginForm);
+    const payload = {
+      whatsapp: String(formData.get("whatsapp") ?? "").trim(),
+      pin: String(formData.get("pin") ?? "").trim(),
+    };
+    const button = document.getElementById("login-submit") as HTMLButtonElement | null;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Entrando…";
+    }
+    try {
+      const response = await fetch(`/api/groups/${groupId}/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        showError("login-error", data.error ?? "Datos incorrectos.");
+        return;
+      }
+      window.location.reload();
+    } catch {
+      showError("login-error", "Hubo un problema de conexión. Probá de nuevo.");
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Ver mi resultado";
+      }
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const targetId = button.dataset.copy;
+      const target = targetId ? document.getElementById(targetId) : null;
+      if (!(target instanceof HTMLInputElement)) return;
+      const original = button.textContent ?? "Copiar link";
+      try {
+        await navigator.clipboard.writeText(target.value);
+        button.textContent = "¡Copiado!";
+      } catch {
+        target.select();
+        button.textContent = "Copiá con Ctrl+C";
+      }
+      window.setTimeout(() => {
+        button.textContent = original;
+      }, 1800);
+    });
+  });
+
+  function launchConfetti(): void {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const colors = ["#b3001b", "#e11d48", "#0f5132", "#33d17a", "#d4af37", "#fafaf7"];
+    const container = document.createElement("div");
+    container.style.cssText =
+      "position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9999;";
+    document.body.appendChild(container);
+
+    for (let i = 0; i < 90; i++) {
+      const piece = document.createElement("span");
+      const size = 6 + Math.random() * 8;
+      const left = Math.random() * 100;
+      const duration = 2.4 + Math.random() * 1.8;
+      const delay = Math.random() * 0.5;
+      const startRotation = Math.random() * 360;
+      const drift = Math.random() * 220 - 110;
+      const color = colors[Math.floor(Math.random() * colors.length)] ?? "#d4af37";
+      piece.style.cssText = `position:absolute;top:-6vh;left:${left}vw;width:${size}px;height:${(size * 0.6).toFixed(1)}px;background:${color};border-radius:2px;`;
+      piece.animate(
+        [
+          { transform: `translate3d(0,0,0) rotate(${startRotation}deg)`, opacity: 1 },
+          {
+            transform: `translate3d(${drift}px, 108vh, 0) rotate(${startRotation + 540}deg)`,
+            opacity: 0.85,
+          },
+        ],
+        {
+          duration: duration * 1000,
+          delay: delay * 1000,
+          easing: "ease-in",
+          fill: "forwards",
+        },
+      );
+      container.appendChild(piece);
+    }
+
+    window.setTimeout(() => container.remove(), 5200);
+  }
+
+  if (document.querySelector("[data-confetti]")) {
+    window.setTimeout(launchConfetti, 350);
+  }
+</script>
